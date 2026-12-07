@@ -1,10 +1,33 @@
 {
   "schema_version": 1,
   "report_date": "2026-12-04",
-  "generated_at": "2026-12-04T23:45:21+08:00",
+  "generated_at": "2026-12-08T04:38:05+08:00",
   "market_date": "2026-12-04",
   "price_basis": "收盤參考價；非券商成交",
   "watch": [
+    {
+      "ticker": "1731.TW",
+      "name": "美吾華",
+      "data_date": "2026-12-04",
+      "close": 20.7,
+      "action": "WATCH",
+      "reason": "RL 有買入傾向，但信心/評分尚未完全達標；TD期待 +0.39%。",
+      "raw_action": "BUY",
+      "score": 20.0,
+      "td_expected_pct": 0.39,
+      "q_preference": 50.4,
+      "chip_status": "available",
+      "state_support": 201.0,
+      "support_kind": "exact",
+      "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
+      "training_start": "2023-01-01",
+      "entry_date": "",
+      "reference_cost": null,
+      "reference_return_pct": null,
+      "risk_reasons": [],
+      "bar_closed": true,
+      "status": "關注，尚未確認進場"
+    },
     {
       "ticker": "2014.TW",
       "name": "中鴻",
@@ -31,6 +54,31 @@
       "status": "關注（風控阻擋，禁止介入）"
     },
     {
+      "ticker": "2303.TW",
+      "name": "聯電",
+      "data_date": "2026-12-04",
+      "close": 91.5,
+      "action": "IGNORE",
+      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：跌破月線2%。",
+      "raw_action": "BUY",
+      "score": 55.0,
+      "td_expected_pct": 2.95,
+      "q_preference": 72.1,
+      "chip_status": "available",
+      "state_support": 25.0,
+      "support_kind": "exact",
+      "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
+      "training_start": "2023-01-01",
+      "entry_date": "",
+      "reference_cost": null,
+      "reference_return_pct": null,
+      "risk_reasons": [
+        "跌破月線2%"
+      ],
+      "bar_closed": true,
+      "status": "關注（風控阻擋，禁止介入）"
+    },
+    {
       "ticker": "2313.TW",
       "name": "華通",
       "data_date": "2026-12-04",
@@ -42,7 +90,7 @@
       "td_expected_pct": 1.21,
       "q_preference": 84.7,
       "chip_status": "available",
-      "state_support": 192.0,
+      "state_support": 191.0,
       "support_kind": "exact",
       "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
       "training_start": "2023-01-01",
@@ -79,31 +127,6 @@
       "status": "關注（風控阻擋，禁止介入）"
     },
     {
-      "ticker": "2380.TW",
-      "name": "虹光",
-      "data_date": "2026-12-04",
-      "close": 11.65,
-      "action": "IGNORE",
-      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：跌破月線2%。",
-      "raw_action": "BUY",
-      "score": 75.0,
-      "td_expected_pct": 0.46,
-      "q_preference": 57.0,
-      "chip_status": "available",
-      "state_support": 3.0,
-      "support_kind": "exact",
-      "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
-      "training_start": "2023-01-01",
-      "entry_date": "",
-      "reference_cost": null,
-      "reference_return_pct": null,
-      "risk_reasons": [
-        "跌破月線2%"
-      ],
-      "bar_closed": true,
-      "status": "關注（風控阻擋，禁止介入）"
-    },
-    {
       "ticker": "2884.TW",
       "name": "玉山金",
       "data_date": "2026-12-04",
@@ -129,18 +152,18 @@
       "status": "關注（風控阻擋，禁止介入）"
     },
     {
-      "ticker": "3029.TW",
-      "name": "零壹",
+      "ticker": "3593.TW",
+      "name": "力銘",
       "data_date": "2026-12-04",
-      "close": 151.5,
+      "close": 5.19,
       "action": "IGNORE",
-      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：五日乖離超標（維持原退出政策）。",
+      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：跌破月線2%。",
       "raw_action": "BUY",
-      "score": 95.0,
-      "td_expected_pct": 2.55,
-      "q_preference": 64.0,
-      "chip_status": "available",
-      "state_support": 22.0,
+      "score": 10.0,
+      "td_expected_pct": 1.21,
+      "q_preference": 83.0,
+      "chip_status": "unavailable",
+      "state_support": 273.0,
       "support_kind": "exact",
       "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
       "training_start": "2023-01-01",
@@ -148,57 +171,7 @@
       "reference_cost": null,
       "reference_return_pct": null,
       "risk_reasons": [
-        "五日乖離超標（維持原退出政策）"
-      ],
-      "bar_closed": true,
-      "status": "關注（風控阻擋，禁止介入）"
-    },
-    {
-      "ticker": "5203.TW",
-      "name": "訊連",
-      "data_date": "2026-12-04",
-      "close": 60.0,
-      "action": "IGNORE",
-      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：五日乖離超標（維持原退出政策）。",
-      "raw_action": "BUY",
-      "score": 105.0,
-      "td_expected_pct": 3.33,
-      "q_preference": 63.3,
-      "chip_status": "available",
-      "state_support": 10.0,
-      "support_kind": "exact",
-      "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
-      "training_start": "2023-01-01",
-      "entry_date": "",
-      "reference_cost": null,
-      "reference_return_pct": null,
-      "risk_reasons": [
-        "五日乖離超標（維持原退出政策）"
-      ],
-      "bar_closed": true,
-      "status": "關注（風控阻擋，禁止介入）"
-    },
-    {
-      "ticker": "6614.TW",
-      "name": "資拓宏宇",
-      "data_date": "2026-12-04",
-      "close": 60.2,
-      "action": "IGNORE",
-      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：五日乖離超標（維持原退出政策）。",
-      "raw_action": "BUY",
-      "score": 80.0,
-      "td_expected_pct": -0.01,
-      "q_preference": 54.6,
-      "chip_status": "available",
-      "state_support": 4.0,
-      "support_kind": "exact",
-      "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
-      "training_start": "2023-01-01",
-      "entry_date": "",
-      "reference_cost": null,
-      "reference_return_pct": null,
-      "risk_reasons": [
-        "五日乖離超標（維持原退出政策）"
+        "跌破月線2%"
       ],
       "bar_closed": true,
       "status": "關注（風控阻擋，禁止介入）"
@@ -224,56 +197,6 @@
       "reference_return_pct": null,
       "risk_reasons": [
         "連續跌破漲停支撐"
-      ],
-      "bar_closed": true,
-      "status": "關注（風控阻擋，禁止介入）"
-    },
-    {
-      "ticker": "7765.TW",
-      "name": "中華資安",
-      "data_date": "2026-12-04",
-      "close": 405.5,
-      "action": "IGNORE",
-      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：五日乖離超標（維持原退出政策）。",
-      "raw_action": "BUY",
-      "score": 80.0,
-      "td_expected_pct": 20.0,
-      "q_preference": 68.6,
-      "chip_status": "available",
-      "state_support": 3.0,
-      "support_kind": "exact",
-      "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
-      "training_start": "2023-01-01",
-      "entry_date": "",
-      "reference_cost": null,
-      "reference_return_pct": null,
-      "risk_reasons": [
-        "五日乖離超標（維持原退出政策）"
-      ],
-      "bar_closed": true,
-      "status": "關注（風控阻擋，禁止介入）"
-    },
-    {
-      "ticker": "8466.TW",
-      "name": "美吉吉-KY",
-      "data_date": "2026-12-04",
-      "close": 19.35,
-      "action": "IGNORE",
-      "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：五日乖離超標（維持原退出政策）。",
-      "raw_action": "BUY",
-      "score": 75.0,
-      "td_expected_pct": 8.99,
-      "q_preference": 65.1,
-      "chip_status": "available",
-      "state_support": 2.0,
-      "support_kind": "exact",
-      "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
-      "training_start": "2023-01-01",
-      "entry_date": "",
-      "reference_cost": null,
-      "reference_return_pct": null,
-      "risk_reasons": [
-        "五日乖離超標（維持原退出政策）"
       ],
       "bar_closed": true,
       "status": "關注（風控阻擋，禁止介入）"
@@ -449,10 +372,10 @@
     }
   ],
   "unavailable": [],
-  "content_hash": "e621157d2be8241e44f318ae7fbbbabaf5cae303e43c3d4c9b8548fc45454f54",
+  "content_hash": "ee9fe9581b4101d83af39292d7bb2ba9658203db116465bae38234468978a4c2",
   "delivery": {
     "status": "sent",
-    "attempted_at": "2026-12-04T23:46:06+08:00",
-    "sent_at": "2026-12-04T23:46:06+08:00"
+    "attempted_at": "2026-12-08T04:39:02+08:00",
+    "sent_at": "2026-12-08T04:39:02+08:00"
   }
 }
