@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "report_date": "2026-12-07",
-  "generated_at": "2026-12-09T03:24:53+08:00",
+  "generated_at": "2026-12-09T05:30:35+08:00",
   "market_date": "2026-12-07",
   "price_basis": "收盤參考價；非券商成交",
   "watch": [
@@ -67,7 +67,7 @@
       "td_expected_pct": 0.29,
       "q_preference": 64.9,
       "chip_status": "available",
-      "state_support": 167.0,
+      "state_support": 168.0,
       "support_kind": "exact",
       "model_version": "tdrl-20261020-support-expiry-v2-legacy_exit",
       "training_start": "2023-01-01",
@@ -612,10 +612,10 @@
     }
   ],
   "unavailable": [],
-  "content_hash": "787973cfb6968338accf984b353fc7a528a9498db8bc5af22c5690d4feff943f",
+  "content_hash": "7aebc65b33be8e26621d1e9f50ae9da3cb8b59a6dba4b9405a05a74671e73637",
   "delivery": {
     "status": "sent",
-    "attempted_at": "2026-12-09T03:26:00+08:00",
-    "sent_at": "2026-12-09T03:26:00+08:00"
+    "attempted_at": "2026-12-09T05:31:34+08:00",
+    "sent_at": "2026-12-09T05:31:34+08:00"
   }
 }
