@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "report_date": "2026-12-15",
-  "generated_at": "2026-12-17T01:51:03+08:00",
+  "generated_at": "2026-12-17T03:35:14+08:00",
   "market_date": "2026-12-15",
   "price_basis": "收盤參考價；非券商成交",
   "watch": [
@@ -165,7 +165,7 @@
       "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：MACD死亡交叉、跌破月線2%。",
       "raw_action": "BUY",
       "score": 12.0,
-      "td_expected_pct": -1.98,
+      "td_expected_pct": -1.99,
       "q_preference": 51.7,
       "chip_status": "available",
       "state_support": 193.0,
@@ -283,10 +283,10 @@
   ],
   "sell": [],
   "unavailable": [],
-  "content_hash": "c26078de7e8063c1c1bfa7590fc263fc34907b1beab66b8bfc7114c9cb5b3ac6",
+  "content_hash": "ea6856b6c696b966f6b04b24f4cf6966980f6b2785251dc98b8f5daa39a4535f",
   "delivery": {
     "status": "sent",
-    "attempted_at": "2026-12-17T01:51:49+08:00",
-    "sent_at": "2026-12-17T01:51:49+08:00"
+    "attempted_at": "2026-12-17T03:36:01+08:00",
+    "sent_at": "2026-12-17T03:36:01+08:00"
   }
 }
