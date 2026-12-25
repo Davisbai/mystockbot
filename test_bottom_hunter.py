@@ -14,3 +14,11 @@ def test_tsmc_capitulation():
     tsmc = pd.Series([100.0] * 10 + [80.0] * 20)
     tsmc.iloc[-1] = 70
     assert tsmc_capitulation(tsmc, idx)["triggered"]
+
+
+def test_market_banner_text():
+    from bottom_hunter import market_banner_text
+    t, d = market_banner_text({"dist2": 1.0, "dist5": 10.0}, False, True)
+    assert d and "部位減半" in t and "收黑" in t
+    t, d = market_banner_text({"dist2": 8.0, "dist5": None}, False, False)
+    assert not d and "—" in t

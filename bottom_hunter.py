@@ -107,3 +107,26 @@ def render_bottom_hunter():
     chart = pd.DataFrame({"加權指數": idx, "兩年線": idx.rolling(MA_2Y).mean(),
                           "五年線": idx.rolling(MA_5Y).mean()}).dropna(subset=["兩年線"])
     st.line_chart(chart.tail(750))
+
+
+def market_banner_text(levels, tsmc_triggered, is_black):
+    """單股診斷用的一行大盤提醒；回傳 (文字, 是否警示)。"""
+    fmt = lambda d: "—" if d is None else f"{d:+.1f}%"
+    danger = tsmc_triggered or (levels["dist2"] is not None and levels["dist2"] <= 2)
+    text = (f"🪤 大盤：距兩年線 {fmt(levels['dist2'])}｜距五年線 {fmt(levels['dist5'])}｜"
+            f"台積電補跌：{'成立' if tsmc_triggered else '未成立'}｜今日{'收黑' if is_black else '收紅'} → ")
+    text += "非理性區，部位減半、分批進場" if danger else "若此股訊號偏多，建議分批、控制部位"
+    return text, danger
+
+
+def render_market_banner():
+    """顯示於單股診斷上方；不影響 TD/RL 判定。失敗時靜默略過。"""
+    try:
+        idx, idx_df, tsmc = _load()
+        if len(idx) < MA_2Y + 1:
+            return
+        o, c = float(idx_df["Open"].squeeze().iloc[-1]), float(idx_df["Close"].squeeze().iloc[-1])
+        text, danger = market_banner_text(compute_levels(idx), tsmc_capitulation(tsmc, idx)["triggered"], c < o)
+        (st.error if danger else st.info)(text)
+    except Exception:
+        return
