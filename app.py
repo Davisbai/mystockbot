@@ -290,7 +290,8 @@ menu = st.sidebar.radio(
         "4. 🗂️ 歷史追蹤績效",
         "5. 📊 檢查大盤現況",
         "6. 📋 每日訊號清單",
-        "7. 📊 Trade Dashboard"
+        "7. 📊 Trade Dashboard",
+        "8. 🪤 大盤低點獵手"
     ),
     index=1
 )
@@ -944,3 +945,8 @@ elif menu == "6. 📋 每日訊號清單":
 elif menu == "7. 📊 Trade Dashboard":
     from trade_dashboard import render_trade_dashboard
     render_trade_dashboard(list_report_dates, load_daily_report, CATEGORIES)
+
+# 8️⃣ 大盤低點獵手（非理性下殺分批計畫）
+elif menu == "8. 🪤 大盤低點獵手":
+    from bottom_hunter import render_bottom_hunter
+    render_bottom_hunter()
