@@ -485,8 +485,13 @@ elif menu == "2. 🔎 單股深度診斷":
         col_left, col_right = st.columns([3, 1])
         col_left.success(f"✅ 診斷標的： **{stock_name} ({ticker})**")
         col_right.link_button("📈 技術分析", f"https://tw.stock.yahoo.com/quote/{ticker}/technical-analysis")
-        from bottom_hunter import render_market_banner
-        render_market_banner()
+        try:  # 大盤提醒失敗不可影響單股診斷；舊模組快取時重新載入
+            import bottom_hunter as _bh
+            if not hasattr(_bh, "render_market_banner"):
+                _bh = importlib.reload(_bh)
+            _bh.render_market_banner()
+        except Exception as _exc:
+            st.caption(f"大盤提醒暫時無法顯示：{type(_exc).__name__}")
         st.caption(f"主分析完成耗時 {snapshot['elapsed']:.2f} 秒（可能使用快取）。補充選項沿用此份結果；更新行情請再次開始診斷。")
         with st.expander("補充分析（選用）"):
             st.caption("預設快速診斷包含七法則、技術籌碼、TD/Q-Learning 與風控。下列補充資料不改變主判定。")
@@ -950,5 +955,5 @@ elif menu == "7. 📊 Trade Dashboard":
 
 # 8️⃣ 大盤低點獵手（非理性下殺分批計畫）
 elif menu == "8. 🪤 大盤低點獵手":
-    from bottom_hunter import render_bottom_hunter
-    render_bottom_hunter()
+    import bottom_hunter as _bh
+    importlib.reload(_bh).render_bottom_hunter()
