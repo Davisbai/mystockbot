@@ -77,6 +77,32 @@ class ReplayTests(unittest.TestCase):
         normal = bars(*[(10, 11, 9, 10, 0)] * 6, (9, 9, 9, 9, 0))
         self.assertEqual(p.repair_splits(normal)[1], [])
 
+    def test_gap_limit_and_stop_loss_only_apply_when_enabled(self):
+        gap = bars((10, 10, 9, 10, 0), (10.3, 11, 10, 10.5, 0))
+        buy = [event('2026-01-05T22:00:00', 'BUY')]
+        self.assertEqual(len(self.run_sim(buy, gap)['orders']), 1)
+        blocked = self.run_sim(buy, gap, max_gap=.02)
+        self.assertTrue(blocked['orders'].empty)
+        self.assertIn('開高', blocked['skipped'].iloc[0]['原因'])
+        fall = bars((10, 10, 9, 10, 0), (10, 10, 9, 9.3, 0), (9.3, 9.4, 9, 9.1, 0), (8.9, 9, 8, 8, 0))
+        self.assertTrue(self.run_sim(buy, fall)['trades'].empty)
+        trade = self.run_sim(buy, fall, stop_loss=.08)['trades'].iloc[0]
+        self.assertEqual((trade['賣出價'], trade['賣出原因']), (8.9, '停損'))
+
+    def test_ex_dividend_drop_is_not_a_stop_loss(self):
+        frame = bars((10, 10, 9, 10, 0), (10, 10, 9, 10, 0), (9, 9.2, 9, 9.1, 1), (9, 9.2, 9, 9.1, 0))
+        r = self.run_sim([event('2026-01-05T22:00:00', 'BUY')], frame, stop_loss=.08)
+        self.assertTrue(r['trades'].empty)
+
+    def test_segments_compound_to_total_return(self):
+        frame = bars((10, 11, 9, 10, 0), (10, 13, 9, 12, 0), (12, 13, 9, 9, 0), (9, 12, 9, 11, 0))
+        r = self.run_sim([event('2026-01-05T22:00:00', 'BUY')], frame)
+        parts = p.segment_returns(r, [(dt.date(2026, 1, 1), 'a'), (dt.date(2026, 1, 7), 'b')],
+                                  p.benchmark_return(frame, frame.index))
+        self.assertEqual(len(parts), 2)
+        self.assertAlmostEqual((1 + parts['報酬 (%)'] / 100).prod(), 1 + p.summarize(r)['總報酬 (%)'] / 100)
+        self.assertAlmostEqual((1 + parts['同期 0050 (%)'] / 100).prod(), 1.1)
+
     def test_player_embeds_safely(self):
         from replay_dashboard import player_data, player_html
         frame = bars((10, 11, 9, 10, 0), (10, 11, 9, 10, 0))

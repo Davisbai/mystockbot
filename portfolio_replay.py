@@ -14,6 +14,8 @@ BUY_COST = 0.0008   # 與既有回測相同的研究假設
 SELL_COST = 0.0038
 MARKET_OPEN = dt.time(9, 0)
 BENCHMARK = '0050'
+MAX_GAP = 0.02     # 新進出方式：開盤比前一日收盤高出超過 2% 不追
+STOP_LOSS = 0.08   # 新進出方式：收盤跌破成本 8%，次一開盤賣出
 
 _STAMP = re.compile(r'^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] 推播紀錄', re.M)
 _HOLDING = re.compile(
@@ -40,6 +42,28 @@ def parse_push_log(text):
         if held or '目前無持股標的' in block:
             snapshots[stamp] = held
     return sorted(snapshots.items()), sorted(q for q in quotes if q[2] > 0)
+
+
+def segment_returns(result, boundaries, benchmark):
+    """依 [(起始日, 名稱)] 切段，各段報酬以前一段期末資產為基準。"""
+    daily, trades = result['daily'], result['trades']
+    rows, base, base_mark = [], result['capital'], 0.0
+    for i, (start, name) in enumerate(boundaries):
+        end = boundaries[i + 1][0] if i + 1 < len(boundaries) else None
+        inside = lambda days: (days >= pd.Timestamp(start)) & (True if end is None else days < pd.Timestamp(end))
+        part = daily[inside(daily.index)]
+        if part.empty:
+            continue
+        closed = trades[inside(trades['賣出日'])] if len(trades) else trades
+        final, marks = part['總資產'].iloc[-1], benchmark.reindex(part.index).dropna()
+        mark = marks.iloc[-1] if len(marks) else np.nan
+        rows.append({'階段': name, '起': part.index[0], '迄': part.index[-1],
+                     '報酬 (%)': (final / base - 1) * 100,
+                     '同期 0050 (%)': ((1 + mark / 100) / (1 + base_mark / 100) - 1) * 100,
+                     '賣出筆數': len(closed),
+                     '勝率 (%)': (closed['損益'] > 0).mean() * 100 if len(closed) else np.nan})
+        base, base_mark = final, mark
+    return pd.DataFrame(rows)
 
 
 def tdrl_start(text):
@@ -122,11 +146,14 @@ def _locked(bar, previous_close, direction):
 
 
 def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_positions=10,
-             execution='next_open', buy_cost=BUY_COST, sell_cost=SELL_COST):
+             execution='next_open', buy_cost=BUY_COST, sell_cost=SELL_COST,
+             max_gap=None, stop_loss=None):
     """逐日模擬。
 
     execution='next_open'：訊號推播後第一個開盤價成交（9:00 前推播可當日成交）。
     execution='signal_price'：以推播當下的參考價成交，只供沒有行情時備援，偏樂觀。
+    max_gap：開盤漲幅超過此值就放棄買進。stop_loss：收盤（含已領股利）低於成本此幅度，
+    次一開盤賣出。兩者預設關閉，等同完全照原始訊號進出。
     """
     if capital <= 0 or not 0 < allocation <= 1 or max_positions < 1:
         raise ValueError('資金、單檔比例與檔數必須為正')
@@ -166,7 +193,7 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
         for code, event in slot.items():
             if event['side'] == 'SELL' and code in positions:
                 pending_sells[code] = event
-            elif event['side'] == 'BUY':
+            elif event['side'] == 'BUY' and pending_sells.get(code, {}).get('reason') != '停損':
                 pending_sells.pop(code, None)
 
         for code in list(pending_sells):
@@ -181,7 +208,7 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
             trades.append({'代碼': code, '名稱': held['name'], '買進日': held['date'], '買進價': held['price'],
                            '賣出日': day, '賣出價': price, '股數': held['shares'],
                            '損益': profit, '報酬率 (%)': profit / held['cost'] * 100,
-                           '持有天數': (day - held['date']).days})
+                           '持有天數': (day - held['date']).days, '賣出原因': event.get('reason', '賣出訊號')})
             orders.append({'日期': day, '動作': '賣出', '代碼': code, '名稱': held['name'], '成交價': price,
                            '股數': held['shares'], '金額': proceeds, '損益': profit,
                            '訊號時間': event['time']})
@@ -197,6 +224,8 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
                 reason = '當日無行情'
             elif live and _locked(bar, last.get(code), 1):
                 reason = '漲停鎖死買不到'
+            elif live and max_gap is not None and last.get(code) and bar['Open'] / last[code] - 1 > max_gap:
+                reason = f'開高超過 {max_gap:.0%} 不追'
             elif len(positions) >= max_positions:
                 reason = '已達持股上限'
             else:
@@ -217,6 +246,11 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
 
         for code, bar in today.items():
             last[code] = float(bar['Close'])
+            held = positions.get(code)
+            if held and stop_loss is not None and code not in pending_sells:
+                if last[code] + held['dividends'] / held['shares'] <= held['price'] * (1 - stop_loss):
+                    pending_sells[code] = {'time': day + pd.Timedelta(hours=13, minutes=30), 'code': code,
+                                           'name': held['name'], 'side': 'SELL', 'reason': '停損'}
         market_value = sum(h['shares'] * last.get(c, h['price']) for c, h in positions.items())
         books.append([{'code': c, 'name': h['name'], 'price': last.get(c, h['price']),
                        'value': h['shares'] * last.get(c, h['price']),

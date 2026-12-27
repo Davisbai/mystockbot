@@ -5,8 +5,9 @@
 .wrap{padding:12px;border:1px solid var(--line);border-radius:8px}
 .top{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline}.date{font-size:20px;font-weight:700}
 .k span{color:var(--mute);font-size:13px;margin-right:5px}.k b{font-size:16px}
+.stage{color:var(--mute);font-size:13px;min-height:20px}
 .up{color:var(--up)}.down{color:var(--down)}
-canvas{width:100%;height:230px;display:block;margin:8px 0}
+canvas{width:100%;height:212px;display:block;margin:8px 0}
 .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 button,select{font:inherit;min-height:42px;padding:0 12px;border:1px solid #b8c1c9;border-radius:6px;background:#fff;color:var(--ink)}
 #play{background:var(--main);border-color:var(--main);color:#fff;min-width:92px}
@@ -21,6 +22,7 @@ h3{font-size:15px;margin:0 0 4px}.list{height:440px;overflow:auto;border-top:1px
 </style></head><body><div class="wrap">
 <div class="top"><div class="date" id="d"></div><div class="k"><span>總資產</span><b id="a"></b></div>
 <div class="k"><span>當日</span><b id="p"></b></div><div class="k"><span>累積</span><b id="c"></b></div><div class="k"><span>現金</span><b id="m"></b></div></div>
+<div class="stage" id="t"></div>
 <canvas id="cv" role="img" aria-label="累積報酬走勢"></canvas>
 <div class="leg"><i style="background:#2457a6;margin-left:0"></i>模擬組合<span id="bl"><i style="background:#9aa5b1"></i>0050 買進持有</span></div>
 <div class="ctl"><button id="play">▶ 播放</button><button id="prev" aria-label="前一天">◀</button><button id="next" aria-label="後一天">▶|</button>
@@ -41,7 +43,7 @@ for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const z=Math.abs(v)<st/1e3;g.strokeSt
 g.textAlign='left';g.fillText(D[0].d,L,h-8);g.textAlign='right';g.fillText(D[N-1].d,w-8,h-8);
 const line=(k,col,wd)=>{g.strokeStyle=col;g.lineWidth=wd;g.beginPath();let on=0;for(let j=0;j<=i;j++){const v=D[j][k];if(v==null)continue;on?g.lineTo(X(j),Y(v)):g.moveTo(X(j),Y(v));on=1}g.stroke()};
 if(hasB)line('b','#9aa5b1',1.5);line('c','#2457a6',2.5);g.fillStyle='#2457a6';g.beginPath();g.arc(X(i),Y(D[i].c),4,0,7);g.fill()}
-function show(){const x=D[i];$('s').value=i;$('d').textContent=x.d;$('a').textContent=f(x.a);$('p').textContent=(x.p>0?'+':'')+f(x.p);$('p').className=cl(x.p);$('c').textContent=sg(x.c);$('c').className=cl(x.c);$('m').textContent=f(x.m);
+function show(){const x=D[i];$('s').value=i;$('d').textContent=x.d;$('t').textContent=x.t;$('a').textContent=f(x.a);$('p').textContent=(x.p>0?'+':'')+f(x.p);$('p').className=cl(x.p);$('c').textContent=sg(x.c);$('c').className=cl(x.c);$('m').textContent=f(x.m);
 $('oh').textContent=`當日進出 ${x.o.length} 筆`;$('hh').textContent=`收盤持股 ${x.h.length} 檔`;
 fill($('o'),x.o.map(o=>o.s=='B'?row('買進 '+o.n,o.k,o.q.toFixed(2),f(o.v)+' 元'):row('賣出 '+o.n,o.k,(o.g>0?'+':'')+f(o.g),'@'+o.q.toFixed(2),cl(o.g))),'今天沒有進出');
 fill($('h'),x.h.map(o=>row(o.n,o.k,sg(o.r),f(o.v)+' 元',cl(o.r))),'空手');chart()}
