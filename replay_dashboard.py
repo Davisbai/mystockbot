@@ -10,7 +10,7 @@ import streamlit.components.v1 as components
 import portfolio_replay as replay
 
 ROOT = Path(__file__).resolve().parent
-NEW_RULES = f'新方式：開高逾 {replay.MAX_GAP:.0%} 不買、虧 {replay.STOP_LOSS:.0%} 停損'
+NEW_RULES = f'新方式：大盤站上月線才買、開高逾 {replay.MAX_GAP:.0%} 不買、虧 {replay.STOP_LOSS:.0%} 停損'
 OLD_RULES = '原始訊號'
 
 
@@ -132,7 +132,7 @@ def render_replay_dashboard():
     try:
         with st.spinner('下載歷史行情…（第一次較久）'):
             codes = tuple(sorted({e['code'] for e in replay.build_events(snapshots, None, True)} | {replay.BENCHMARK}))
-            bars = _live_bars(codes, str(first - pd.Timedelta(days=10)))
+            bars = _live_bars(codes, str(first - pd.Timedelta(days=60)))
         calendar = bars[replay.BENCHMARK].index
         for code, frame in bars.items():
             bars[code], dates = replay.repair_splits(frame)
@@ -151,12 +151,15 @@ def render_replay_dashboard():
         return
 
     if improved and execution != 'next_open':
-        st.info('沒有開盤價可用，「開高不買」暫時無法套用，只套用停損。')
+        st.info('沒有完整行情可用，暫時只套用停損，「大盤月線」與「開高不買」無法判斷。')
+
+    by_day = replay.index_bars(bars)
+    market = replay.market_above_average(bars[replay.BENCHMARK]) if execution == 'next_open' else None
 
     def run(count, new):
-        rules = {'max_gap': replay.MAX_GAP, 'stop_loss': replay.STOP_LOSS} if new else {}
+        rules = {'max_gap': replay.MAX_GAP, 'stop_loss': replay.STOP_LOSS, 'market': market} if new else {}
         return replay.simulate(events, bars, calendar, capital=capital, allocation=1 / count,
-                               max_positions=count, execution=execution, **rules)
+                               max_positions=count, execution=execution, by_day=by_day, **rules)
 
     result = run(limit, improved)
     summary = replay.summarize(result)
@@ -214,7 +217,8 @@ def render_replay_dashboard():
         st.markdown(
             '- 股票新出現在監控清單＝買進，從清單消失＝賣出；手動移除清單也會被當成賣出。\n'
             '- 推播後的第一個開盤價成交；整天鎖漲停買不到，鎖跌停順延賣出。\n'
-            f'- 新方式：開盤比前一日收盤高出 {replay.MAX_GAP:.0%} 以上就放棄；收盤跌破成本 {replay.STOP_LOSS:.0%}，'
+            f'- 新方式：前一日 0050 收盤在 {replay.MARKET_WINDOW} 日線下就不開新倉；'
+            f'開盤比前一日收盤高出 {replay.MAX_GAP:.0%} 以上就放棄；收盤跌破成本 {replay.STOP_LOSS:.0%}，'
             '下一個開盤停損。停損後要等股票重新出現在清單才會再買。\n'
             '- 新方式是看過這段歷史才挑的，未來效果可能較差；它只用在模擬，沒有改變每日推播訊號。\n'
             '- 買進成本 0.08%、賣出 0.38%；現金股利計入除息日，可買零股。\n'

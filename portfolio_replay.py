@@ -15,6 +15,7 @@ SELL_COST = 0.0038
 MARKET_OPEN = dt.time(9, 0)
 BENCHMARK = '0050'
 MAX_GAP = 0.02     # 新進出方式：開盤比前一日收盤高出超過 2% 不追
+MARKET_WINDOW = 20  # 新進出方式：0050 站上 20 日線才開新倉
 STOP_LOSS = 0.08   # 新進出方式：收盤跌破成本 8%，次一開盤賣出
 
 _STAMP = re.compile(r'^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] 推播紀錄', re.M)
@@ -145,20 +146,31 @@ def _locked(bar, previous_close, direction):
     return direction * (bar['Open'] / previous_close - 1) >= 0.09
 
 
+def index_bars(bars):
+    """{代碼: 價格表} → {日期: {代碼: 當日價格}}。"""
+    by_day = {}
+    for code, frame in bars.items():
+        for day, bar in frame.to_dict('index').items():
+            by_day.setdefault(day, {})[code] = bar
+    return by_day
+
+
 def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_positions=10,
              execution='next_open', buy_cost=BUY_COST, sell_cost=SELL_COST,
-             max_gap=None, stop_loss=None):
+             max_gap=None, stop_loss=None, market=None, by_day=None):
     """逐日模擬。
 
     execution='next_open'：訊號推播後第一個開盤價成交（9:00 前推播可當日成交）。
     execution='signal_price'：以推播當下的參考價成交，只供沒有行情時備援，偏樂觀。
     max_gap：開盤漲幅超過此值就放棄買進。stop_loss：收盤（含已領股利）低於成本此幅度，
-    次一開盤賣出。兩者預設關閉，等同完全照原始訊號進出。
+    次一開盤賣出。market：前一日為 False 時不開新倉。三者預設關閉，等同完全照原始訊號進出。
+    by_day：index_bars(bars) 的結果，重複模擬時傳入可省去整理時間。
     """
     if capital <= 0 or not 0 < allocation <= 1 or max_positions < 1:
         raise ValueError('資金、單檔比例與檔數必須為正')
     calendar = pd.DatetimeIndex(calendar).unique().sort_values()
     live = execution == 'next_open'
+    by_day = index_bars(bars) if by_day is None else by_day
     due, waiting = {}, []
     for event in events:
         if live:
@@ -180,7 +192,7 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
     pending_sells, daily, orders, trades, skipped, books = {}, [], [], [], [], []
 
     for day in calendar:
-        today = {code: frame.loc[day] for code, frame in bars.items() if day in frame.index}
+        today = by_day.get(day, {})
         dividend = 0.0
         for code, held in positions.items():
             if code in today:
@@ -216,12 +228,18 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
         equity_open = cash + sum(
             held['shares'] * (float(today[code]['Open']) if code in today else last.get(code, held['price']))
             for code, held in positions.items())
+        market_ok = True
+        if market is not None:
+            known = market.index.searchsorted(day) - 1  # 只能看到前一個交易日
+            market_ok = known >= 0 and bool(market.iloc[known])
         for code, event in slot.items():
             if event['side'] != 'BUY' or code in positions:
                 continue
             bar = today.get(code)
             if bar is None:
                 reason = '當日無行情'
+            elif not market_ok:
+                reason = '大盤在月線下'
             elif live and _locked(bar, last.get(code), 1):
                 reason = '漲停鎖死買不到'
             elif live and max_gap is not None and last.get(code) and bar['Open'] / last[code] - 1 > max_gap:
@@ -277,6 +295,13 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
     return {'daily': ledger, 'orders': pd.DataFrame(orders), 'trades': pd.DataFrame(trades),
             'holdings': pd.DataFrame(holdings), 'skipped': pd.DataFrame(skipped),
             'waiting': pd.DataFrame(waiting), 'books': books, 'capital': capital}
+
+
+def market_above_average(frame, window=MARKET_WINDOW):
+    """0050 收盤是否站上月線；還原現金股利，避免除息被誤判為跌破。"""
+    close = frame['Close'] + frame['Dividends'].cumsum()
+    average = close.rolling(window).mean()
+    return (close > average)[average.notna()]
 
 
 def summarize(result):

@@ -89,6 +89,15 @@ class ReplayTests(unittest.TestCase):
         trade = self.run_sim(buy, fall, stop_loss=.08)['trades'].iloc[0]
         self.assertEqual((trade['賣出價'], trade['賣出原因']), (8.9, '停損'))
 
+    def test_market_filter_uses_only_the_previous_close(self):
+        frame = bars((10, 10, 9, 10, 0), (10, 10, 9, 10, 0), (10, 10, 9, 10, 0))
+        buy = [event('2026-01-06T22:00:00', 'BUY')]
+        for flags, bought in (((True, False, True), 0), ((False, True, False), 1)):
+            r = self.run_sim(buy, frame, market=pd.Series(flags, index=frame.index))
+            self.assertEqual(len(r['orders']), bought)
+        trend = p.market_above_average(bars(*[(10, 10, 10, 10 + i, 0) for i in range(5)]), 3)
+        self.assertEqual((len(trend), trend.all()), (3, True))
+
     def test_ex_dividend_drop_is_not_a_stop_loss(self):
         frame = bars((10, 10, 9, 10, 0), (10, 10, 9, 10, 0), (9, 9.2, 9, 9.1, 1), (9, 9.2, 9, 9.1, 0))
         r = self.run_sim([event('2026-01-05T22:00:00', 'BUY')], frame, stop_loss=.08)
