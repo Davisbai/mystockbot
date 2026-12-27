@@ -300,6 +300,9 @@ st.sidebar.markdown("---")
 tz = datetime.timezone(datetime.timedelta(hours=8))
 st.sidebar.caption(f"📅 系統時間: {datetime.datetime.now(tz).strftime('%Y-%m-%d %H:%M')}")
 
+from etf_reminder import render_entry_reminder
+render_entry_reminder()
+
 # ==========================================
 # 1️⃣ 執行完整策略掃描
 # ==========================================
