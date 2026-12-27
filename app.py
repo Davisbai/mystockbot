@@ -291,7 +291,8 @@ menu = st.sidebar.radio(
         "5. 📊 檢查大盤現況",
         "6. 📋 每日訊號清單",
         "7. 📊 Trade Dashboard",
-        "8. 🪤 大盤低點獵手"
+        "8. 🪤 大盤低點獵手",
+        "9. ▶️ 每日進出模擬"
     ),
     index=1
 )
@@ -957,3 +958,10 @@ elif menu == "7. 📊 Trade Dashboard":
 elif menu == "8. 🪤 大盤低點獵手":
     import bottom_hunter as _bh
     importlib.reload(_bh).render_bottom_hunter()
+
+# 9️⃣ 每日進出模擬（重播實際推播紀錄，唯讀）
+elif menu == "9. ▶️ 每日進出模擬":
+    import portfolio_replay
+    import replay_dashboard
+    importlib.reload(portfolio_replay)  # 雲端更新後避免沿用舊模組
+    importlib.reload(replay_dashboard).render_replay_dashboard()

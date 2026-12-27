@@ -1,0 +1,276 @@
+"""逐日重播系統當時實際推播的監控清單，模擬一個投資組合的進出與損益。
+
+資料來源是 line_push_log.txt 的【長期監控清單】快照：代碼出現＝買進，消失＝賣出。
+只用推播當下已存在的資訊，不以今天的模型重算過去，因此沒有偷看未來的問題。
+此模組唯讀：不下單、不修改監控清單。
+"""
+import datetime as dt
+import re
+
+import numpy as np
+import pandas as pd
+
+BUY_COST = 0.0008   # 與既有回測相同的研究假設
+SELL_COST = 0.0038
+MARKET_OPEN = dt.time(9, 0)
+BENCHMARK = '0050'
+
+_STAMP = re.compile(r'^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] 推播紀錄', re.M)
+_HOLDING = re.compile(
+    r'([^\n]+?)\s*\((\d{4,6}[A-Z]?)\)\s*\n[^\n]*買入日期:\s*(\S+)\s*\n'
+    r'[^\n]*成本:\s*([\d.]+)\s*➔\s*現價:\s*([\d.]+)')
+_QUOTE = re.compile(r'\((\d{4,6}[A-Z]?)\)[^\n]*\n漲幅:[^\n]*?收盤:\s*([\d.]+)')
+
+
+def parse_push_log(text):
+    """回傳 (清單快照, 觀察價)；依推播時間排序。"""
+    marks = list(_STAMP.finditer(text))
+    snapshots, quotes = {}, []
+    for i, mark in enumerate(marks):
+        stamp = dt.datetime.strptime(mark[1], '%Y-%m-%d %H:%M:%S')
+        block = text[mark.end():marks[i + 1].start() if i + 1 < len(marks) else len(text)]
+        quotes += [(stamp, code, float(price)) for code, price in _QUOTE.findall(block)]
+        if '【長期監控清單】' not in block:
+            continue
+        held = {}
+        for name, code, _, _, price in _HOLDING.findall(block):
+            held[code] = name.strip()
+            quotes.append((stamp, code, float(price)))
+        # 解析不到持股時，只有明確寫「目前無持股標的」才視為清空。
+        if held or '目前無持股標的' in block:
+            snapshots[stamp] = held
+    return sorted(snapshots.items()), sorted(q for q in quotes if q[2] > 0)
+
+
+def tdrl_start(text):
+    """第一次出現 TD/RL 判定的推播日；之前是舊版規則策略。"""
+    position = text.find('TD/RL')
+    marks = [m for m in _STAMP.finditer(text) if m.start() < position]
+    return dt.date.fromisoformat(marks[-1][1][:10]) if marks else None
+
+
+def build_events(snapshots, start=None, include_initial=False):
+    """比較相鄰快照，產生依時間排序的 BUY/SELL 事件。"""
+    snapshots = [s for s in snapshots if start is None or s[0].date() >= start]
+    if not snapshots:
+        return []
+    events = []
+    previous = {} if include_initial else snapshots[0][1]
+    for stamp, held in snapshots:
+        for code in previous:
+            if code not in held:
+                events.append({'time': stamp, 'code': code, 'name': previous[code], 'side': 'SELL'})
+        for code in held:
+            if code not in previous:
+                events.append({'time': stamp, 'code': code, 'name': held[code], 'side': 'BUY'})
+        previous = held
+    return events
+
+
+def quote_session(stamp):
+    """推播中的價格屬於哪個交易日：開盤前的推播屬於前一個平日。"""
+    day = stamp.date()
+    if stamp.time() < MARKET_OPEN:
+        day -= dt.timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= dt.timedelta(days=1)
+    return pd.Timestamp(day)
+
+
+def archived_bars(quotes):
+    """離線備援：每個推播日一個觀察價，沒有開高低。"""
+    table = {}
+    for stamp, code, price in quotes:
+        table.setdefault(code, {})[quote_session(stamp)] = price
+    bars = {}
+    for code, values in table.items():
+        close = pd.Series(values, dtype=float).sort_index()
+        bars[code] = pd.DataFrame({'Open': close, 'High': close, 'Low': close,
+                                   'Close': close, 'Dividends': 0.0})
+    return bars
+
+
+def repair_splits(frame, threshold=0.15, listing_days=5):
+    """修正資料源未還原的分割／減資。回傳 (修正後價格, 修正日期)。
+
+    台股單日漲跌上限 10%，開盤與收盤都比前一日收盤跳動超過 15% 只能是股本變動或資料
+    斷層；把之前的價格等比例調整。新上市前五日沒有漲跌幅限制，不處理。
+    """
+    frame = frame.astype(float)
+    fixed = []
+    previous = frame['Close'].shift()
+    for i in range(listing_days, len(frame)):
+        opening = frame['Open'].iloc[i] / previous.iloc[i]
+        closing = frame['Close'].iloc[i] / previous.iloc[i]
+        if min(abs(opening - 1), abs(closing - 1)) <= threshold or (opening - 1) * (closing - 1) < 0:
+            continue
+        # 接近常見分割倍數時保留當日真實漲跌；否則視隔夜報酬為零。
+        ratio = max(opening, 1 / opening)
+        whole = min((2, 3, 4, 5, 10, 20, 25, 50, 100), key=lambda n: abs(ratio / n - 1))
+        exact = whole if opening > 1 else 1 / whole
+        factor = exact if abs(opening / exact - 1) <= 0.105 else opening
+        frame.iloc[:i] = frame.iloc[:i] * factor
+        fixed.append(frame.index[i])
+    return frame, fixed
+
+
+def _locked(bar, previous_close, direction):
+    """整天只有一個價格且接近漲／跌停，視為鎖死無法成交。"""
+    if not previous_close or bar['High'] != bar['Low']:
+        return False
+    return direction * (bar['Open'] / previous_close - 1) >= 0.09
+
+
+def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_positions=10,
+             execution='next_open', buy_cost=BUY_COST, sell_cost=SELL_COST):
+    """逐日模擬。
+
+    execution='next_open'：訊號推播後第一個開盤價成交（9:00 前推播可當日成交）。
+    execution='signal_price'：以推播當下的參考價成交，只供沒有行情時備援，偏樂觀。
+    """
+    if capital <= 0 or not 0 < allocation <= 1 or max_positions < 1:
+        raise ValueError('資金、單檔比例與檔數必須為正')
+    calendar = pd.DatetimeIndex(calendar).unique().sort_values()
+    live = execution == 'next_open'
+    due, waiting = {}, []
+    for event in events:
+        if live:
+            first = pd.Timestamp(event['time'].date())
+            if event['time'].time() >= MARKET_OPEN:
+                first += pd.Timedelta(days=1)
+        else:
+            first = quote_session(event['time'])
+        position = calendar.searchsorted(first)
+        if position == len(calendar):
+            waiting.append(event)
+        else:
+            # 同一檔在同一次開盤前有多個訊號，以最後一個為準。
+            slot = due.setdefault(calendar[position], {})
+            slot.pop(event['code'], None)
+            slot[event['code']] = event
+
+    cash, positions, last = float(capital), {}, {}
+    pending_sells, daily, orders, trades, skipped, books = {}, [], [], [], [], []
+
+    for day in calendar:
+        today = {code: frame.loc[day] for code, frame in bars.items() if day in frame.index}
+        dividend = 0.0
+        for code, held in positions.items():
+            if code in today:
+                amount = held['shares'] * float(today[code].get('Dividends', 0) or 0)
+                held['dividends'] += amount
+                dividend += amount
+        cash += dividend
+
+        slot = due.get(day, {})
+        for code, event in slot.items():
+            if event['side'] == 'SELL' and code in positions:
+                pending_sells[code] = event
+            elif event['side'] == 'BUY':
+                pending_sells.pop(code, None)
+
+        for code in list(pending_sells):
+            bar = today.get(code)
+            if bar is None or (live and _locked(bar, last.get(code), -1)):
+                continue  # 停牌、缺價或跌停鎖死：順延到下一個可成交日
+            event, held = pending_sells.pop(code), positions.pop(code)
+            price = float(bar['Open'])
+            proceeds = held['shares'] * price * (1 - sell_cost)
+            cash += proceeds
+            profit = proceeds + held['dividends'] - held['cost']
+            trades.append({'代碼': code, '名稱': held['name'], '買進日': held['date'], '買進價': held['price'],
+                           '賣出日': day, '賣出價': price, '股數': held['shares'],
+                           '損益': profit, '報酬率 (%)': profit / held['cost'] * 100,
+                           '持有天數': (day - held['date']).days})
+            orders.append({'日期': day, '動作': '賣出', '代碼': code, '名稱': held['name'], '成交價': price,
+                           '股數': held['shares'], '金額': proceeds, '損益': profit,
+                           '訊號時間': event['time']})
+
+        equity_open = cash + sum(
+            held['shares'] * (float(today[code]['Open']) if code in today else last.get(code, held['price']))
+            for code, held in positions.items())
+        for code, event in slot.items():
+            if event['side'] != 'BUY' or code in positions:
+                continue
+            bar = today.get(code)
+            if bar is None:
+                reason = '當日無行情'
+            elif live and _locked(bar, last.get(code), 1):
+                reason = '漲停鎖死買不到'
+            elif len(positions) >= max_positions:
+                reason = '已達持股上限'
+            else:
+                price = float(bar['Open'])
+                budget = min(equity_open * allocation, cash)
+                shares = int(budget / (price * (1 + buy_cost)))
+                # 現金不足半個部位就不進場，避免留下沒有意義的零碎持股。
+                reason = '現金不足' if budget < equity_open * allocation / 2 or shares < 1 else None
+            if reason:
+                skipped.append({'日期': day, '代碼': code, '名稱': event['name'], '原因': reason})
+                continue
+            cost = shares * price * (1 + buy_cost)
+            cash -= cost
+            positions[code] = {'name': event['name'], 'date': day, 'price': price,
+                               'shares': shares, 'cost': cost, 'dividends': 0.0}
+            orders.append({'日期': day, '動作': '買進', '代碼': code, '名稱': event['name'], '成交價': price,
+                           '股數': shares, '金額': cost, '損益': np.nan, '訊號時間': event['time']})
+
+        for code, bar in today.items():
+            last[code] = float(bar['Close'])
+        market_value = sum(h['shares'] * last.get(c, h['price']) for c, h in positions.items())
+        books.append([{'code': c, 'name': h['name'], 'price': last.get(c, h['price']),
+                       'value': h['shares'] * last.get(c, h['price']),
+                       'ret': ((h['shares'] * last.get(c, h['price']) * (1 - sell_cost) + h['dividends'])
+                               / h['cost'] - 1) * 100} for c, h in positions.items()])
+        daily.append({'日期': day, '總資產': cash + market_value, '現金': cash, '持股市值': market_value,
+                      '持股檔數': len(positions), '股利': dividend})
+
+    holdings = []
+    for code, held in positions.items():
+        price = last.get(code, held['price'])
+        profit = held['shares'] * price * (1 - sell_cost) + held['dividends'] - held['cost']
+        holdings.append({'代碼': code, '名稱': held['name'], '買進日': held['date'], '買進價': held['price'],
+                         '現價': price, '股數': held['shares'], '市值': held['shares'] * price,
+                         '未實現損益': profit, '報酬率 (%)': profit / held['cost'] * 100,
+                         '待賣出': code in pending_sells})
+    ledger = pd.DataFrame(daily)
+    if len(ledger):
+        ledger = ledger.set_index('日期')
+        ledger['當日損益'] = ledger['總資產'].diff().fillna(ledger['總資產'].iloc[0] - capital)
+        ledger['累積報酬 (%)'] = (ledger['總資產'] / capital - 1) * 100
+        peak = ledger['總資產'].cummax().clip(lower=capital)
+        ledger['回撤 (%)'] = (ledger['總資產'] / peak - 1) * 100
+    return {'daily': ledger, 'orders': pd.DataFrame(orders), 'trades': pd.DataFrame(trades),
+            'holdings': pd.DataFrame(holdings), 'skipped': pd.DataFrame(skipped),
+            'waiting': pd.DataFrame(waiting), 'books': books, 'capital': capital}
+
+
+def summarize(result):
+    daily, trades = result['daily'], result['trades']
+    if daily.empty:
+        return {}
+    wins = trades.loc[trades['損益'] > 0, '損益'] if len(trades) else pd.Series(dtype=float)
+    losses = trades.loc[trades['損益'] <= 0, '損益'] if len(trades) else pd.Series(dtype=float)
+    unrealized = result['holdings']['未實現損益'].sum() if len(result['holdings']) else 0.0
+    return {
+        '期末資產': daily['總資產'].iloc[-1],
+        '總損益': daily['總資產'].iloc[-1] - result['capital'],
+        '總報酬 (%)': daily['累積報酬 (%)'].iloc[-1],
+        '已實現損益': trades['損益'].sum() if len(trades) else 0.0,
+        '未實現損益': unrealized,
+        '最大回撤 (%)': daily['回撤 (%)'].min(),
+        '完成交易': len(trades),
+        '勝率 (%)': len(wins) / len(trades) * 100 if len(trades) else float('nan'),
+        '平均獲利': wins.mean() if len(wins) else float('nan'),
+        '平均虧損': losses.mean() if len(losses) else float('nan'),
+        '獲利因子': wins.sum() / -losses.sum() if len(losses) and losses.sum() < 0 else float('nan'),
+    }
+
+
+def benchmark_return(frame, calendar):
+    """同期買進持有 (含現金股利，不再投入) 的累積報酬 %。"""
+    frame = frame[frame.index.isin(calendar)]
+    if frame.empty:
+        return pd.Series(dtype=float)
+    value = frame['Close'] + frame['Dividends'].cumsum()
+    return (value / frame['Open'].iloc[0] - 1) * 100

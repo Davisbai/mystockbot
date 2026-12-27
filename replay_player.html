@@ -1,0 +1,53 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#1f2933;--mute:#66727f;--line:#dfe4e8;--up:#c62f2f;--down:#16794c;--main:#2457a6}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{padding:12px;border:1px solid var(--line);border-radius:8px}
+.top{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline}.date{font-size:20px;font-weight:700}
+.k span{color:var(--mute);font-size:13px;margin-right:5px}.k b{font-size:16px}
+.up{color:var(--up)}.down{color:var(--down)}
+canvas{width:100%;height:230px;display:block;margin:8px 0}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select{font:inherit;min-height:42px;padding:0 12px;border:1px solid #b8c1c9;border-radius:6px;background:#fff;color:var(--ink)}
+#play{background:var(--main);border-color:var(--main);color:#fff;min-width:92px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8fb4ea}
+input[type=range]{flex:1 1 180px;min-height:42px;accent-color:var(--main)}
+.leg{font-size:13px;color:var(--mute)}.leg i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}@media(max-width:620px){.cols{grid-template-columns:1fr}}
+h3{font-size:15px;margin:0 0 4px}.list{height:440px;overflow:auto;border-top:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;gap:8px;padding:6px 2px;border-bottom:1px solid var(--line)}
+.row small{color:var(--mute)}.none{color:var(--mute);padding:8px 2px}.r{text-align:right;white-space:nowrap}
+@media(max-width:620px){.list{height:auto;max-height:165px;min-height:42px}#h{max-height:215px}}
+</style></head><body><div class="wrap">
+<div class="top"><div class="date" id="d"></div><div class="k"><span>總資產</span><b id="a"></b></div>
+<div class="k"><span>當日</span><b id="p"></b></div><div class="k"><span>累積</span><b id="c"></b></div><div class="k"><span>現金</span><b id="m"></b></div></div>
+<canvas id="cv" role="img" aria-label="累積報酬走勢"></canvas>
+<div class="leg"><i style="background:#2457a6;margin-left:0"></i>模擬組合<span id="bl"><i style="background:#9aa5b1"></i>0050 買進持有</span></div>
+<div class="ctl"><button id="play">▶ 播放</button><button id="prev" aria-label="前一天">◀</button><button id="next" aria-label="後一天">▶|</button>
+<input type="range" id="s" min="0" aria-label="日期"><select id="v" aria-label="播放速度"><option value="1200">慢</option><option value="600" selected>中</option><option value="200">快</option></select></div>
+<div class="cols"><div><h3 id="oh"></h3><div class="list" id="o"></div></div><div><h3 id="hh"></h3><div class="list" id="h"></div></div></div>
+</div><script>
+const D=__DATA__,$=i=>document.getElementById(i),N=D.length,f=x=>Math.round(x).toLocaleString('en-US'),
+sg=x=>(x>0?'+':'')+x.toFixed(2)+'%',cl=x=>x>0?'up':x<0?'down':'';
+let i=0,t=null;$('s').max=N-1;const hasB=D.some(x=>x.b!=null);if(!hasB)$('bl').style.display='none';
+let lo=0,hi=0;D.forEach(x=>{for(const v of[x.c,x.b])if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}});const pad=(hi-lo||1)*.08;lo-=pad;hi+=pad;
+function row(l,sub,r,rs,c){const e=document.createElement('div');e.className='row';const a=document.createElement('div'),b=document.createElement('div');b.className='r '+(c||'');
+a.textContent=l;const s1=document.createElement('small');s1.textContent=' '+sub;a.append(s1);b.textContent=r;const s2=document.createElement('small');s2.textContent=' '+rs;b.append(s2);e.append(a,b);return e}
+function fill(box,rows,msg){box.replaceChildren(...rows);if(!rows.length){const n=document.createElement('div');n.className='none';n.textContent=msg;box.append(n)}}
+function chart(){const c=$('cv'),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*r;c.height=h*r;const g=c.getContext('2d');g.scale(r,r);
+const L=46,X=k=>L+(w-L-8)*(N>1?k/(N-1):0),Y=v=>8+(h-30)*(1-(v-lo)/(hi-lo));g.font='12px system-ui';g.textBaseline='middle';
+const raw=(hi-lo)/4,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(q=>q*m).find(q=>q>=raw);
+for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const z=Math.abs(v)<st/1e3;g.strokeStyle=z?'#8a949e':'#e6eaed';g.beginPath();g.moveTo(L,Y(v));g.lineTo(w-8,Y(v));g.stroke();g.fillStyle='#66727f';g.textAlign='right';g.fillText((z?0:+v.toFixed(2))+'%',L-6,Y(v))}
+g.textAlign='left';g.fillText(D[0].d,L,h-8);g.textAlign='right';g.fillText(D[N-1].d,w-8,h-8);
+const line=(k,col,wd)=>{g.strokeStyle=col;g.lineWidth=wd;g.beginPath();let on=0;for(let j=0;j<=i;j++){const v=D[j][k];if(v==null)continue;on?g.lineTo(X(j),Y(v)):g.moveTo(X(j),Y(v));on=1}g.stroke()};
+if(hasB)line('b','#9aa5b1',1.5);line('c','#2457a6',2.5);g.fillStyle='#2457a6';g.beginPath();g.arc(X(i),Y(D[i].c),4,0,7);g.fill()}
+function show(){const x=D[i];$('s').value=i;$('d').textContent=x.d;$('a').textContent=f(x.a);$('p').textContent=(x.p>0?'+':'')+f(x.p);$('p').className=cl(x.p);$('c').textContent=sg(x.c);$('c').className=cl(x.c);$('m').textContent=f(x.m);
+$('oh').textContent=`當日進出 ${x.o.length} 筆`;$('hh').textContent=`收盤持股 ${x.h.length} 檔`;
+fill($('o'),x.o.map(o=>o.s=='B'?row('買進 '+o.n,o.k,o.q.toFixed(2),f(o.v)+' 元'):row('賣出 '+o.n,o.k,(o.g>0?'+':'')+f(o.g),'@'+o.q.toFixed(2),cl(o.g))),'今天沒有進出');
+fill($('h'),x.h.map(o=>row(o.n,o.k,sg(o.r),f(o.v)+' 元',cl(o.r))),'空手');chart()}
+function stop(){clearTimeout(t);t=null;$('play').textContent='▶ 播放'}
+function tick(){if(i>=N-1)return stop();i++;show();t=setTimeout(tick,+$('v').value)}
+$('play').onclick=()=>{if(t)return stop();if(i>=N-1)i=0;show();$('play').textContent='⏸ 暫停';t=setTimeout(tick,+$('v').value)};
+const go=k=>{stop();i=Math.max(0,Math.min(N-1,k));show()};$('prev').onclick=()=>go(i-1);$('next').onclick=()=>go(i+1);$('s').oninput=e=>go(+e.target.value);
+addEventListener('resize',chart);show();
+</script></body></html>
