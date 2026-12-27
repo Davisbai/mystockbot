@@ -98,6 +98,14 @@ class ReplayTests(unittest.TestCase):
         trend = p.market_above_average(bars(*[(10, 10, 10, 10 + i, 0) for i in range(5)]), 3)
         self.assertEqual((len(trend), trend.all()), (3, True))
 
+    def test_core_holding_adds_up_and_receives_later_dividends(self):
+        frame = bars((10, 11, 9, 10, 5), (10, 11, 9, 11, 0), (11, 12, 9, 12, 1))
+        r = p.add_core(self.run_sim([], frame, capital=500), frame, 500, buy_cost=0, sell_cost=0)
+        m = p.summarize(r)
+        self.assertEqual((r['capital'], m['總損益'], m['未實現損益']), (1000, 150, 150))
+        self.assertEqual(r['daily']['現金'].iloc[-1], 550)
+        self.assertEqual([len(book) for book in r['books']], [1, 1, 1])
+
     def test_ex_dividend_drop_is_not_a_stop_loss(self):
         frame = bars((10, 10, 9, 10, 0), (10, 10, 9, 10, 0), (9, 9.2, 9, 9.1, 1), (9, 9.2, 9, 9.1, 0))
         r = self.run_sim([event('2026-01-05T22:00:00', 'BUY')], frame, stop_loss=.08)

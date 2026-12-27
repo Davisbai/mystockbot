@@ -121,6 +121,8 @@ def render_replay_dashboard():
     a, b = st.columns(2)
     capital = a.number_input('起始資金（元）', min_value=10_000, value=1_000_000, step=100_000, key='replay_capital')
     limit = b.slider('最多同時持有幾檔（資金平均分配）', 5, 50, 20, 5, key='replay_limit')
+    core = st.slider('0050 占比（%，第一天買進後一路持有）', 0, 90, 0, 10, key='replay_core',
+                     help='其餘資金照上面的進出方式操作；之後不再平衡。')
     initial = st.checkbox('第一天也買進清單上既有的股票', value=False, key='replay_initial',
                           help='不勾選：從空手開始，只跟新出現的買進訊號。')
 
@@ -153,13 +155,18 @@ def render_replay_dashboard():
     if improved and execution != 'next_open':
         st.info('沒有完整行情可用，暫時只套用停損，「大盤月線」與「開高不買」無法判斷。')
 
+    if core and execution != 'next_open':
+        st.info('抓不到 0050 完整行情，這次不計入 0050 占比。')
+        core = 0
     by_day = replay.index_bars(bars)
     market = replay.market_above_average(bars[replay.BENCHMARK]) if execution == 'next_open' else None
 
-    def run(count, new):
+    def run(count, new, core=core):
+        core_money = capital * core / 100
         rules = {'max_gap': replay.MAX_GAP, 'stop_loss': replay.STOP_LOSS, 'market': market} if new else {}
-        return replay.simulate(events, bars, calendar, capital=capital, allocation=1 / count,
+        picked = replay.simulate(events, bars, calendar, capital=capital - core_money, allocation=1 / count,
                                max_positions=count, execution=execution, by_day=by_day, **rules)
+        return replay.add_core(picked, bars[replay.BENCHMARK], core_money) if core else picked
 
     result = run(limit, improved)
     summary = replay.summarize(result)
@@ -188,7 +195,7 @@ def render_replay_dashboard():
     st.subheader('逐日播放')
     components.html(player_html(player_data(result, bench, stages)), height=880, scrolling=True)
 
-    tabs = st.tabs(['已完成交易', '目前持股', '每日損益', '所有進出', '沒買到的訊號', '新舊方式比較'])
+    tabs = st.tabs(['已完成交易', '目前持股', '每日損益', '所有進出', '沒買到的訊號', '新舊方式比較', '0050 占比比較'])
     for tab, key, name in zip(tabs, ('trades', 'holdings', 'daily', 'orders', 'skipped'),
                               ('已完成交易', '目前持股', '每日損益', '所有進出', '沒買到的訊號')):
         with tab:
@@ -206,6 +213,17 @@ def render_replay_dashboard():
                          '新方式回撤 (%)': new['最大回撤 (%)'], '原始回撤 (%)': old['最大回撤 (%)'],
                          '新方式勝率 (%)': new['勝率 (%)'], '原始勝率 (%)': old['勝率 (%)']})
         st.dataframe(pd.DataFrame(rows).round(2), use_container_width=True, hide_index=True)
+
+    with tabs[6]:
+        if execution != 'next_open':
+            st.info('需要 0050 完整行情才能比較。')
+        else:
+            rows = []
+            for share in (0, 20, 50, 70, 80, 90):
+                item = replay.summarize(run(limit, improved, share))
+                rows.append({'0050 占比 (%)': share, '總報酬 (%)': item['總報酬 (%)'], '最大回撤 (%)': item['最大回撤 (%)'],
+                             '期末資產': item['期末資產']})
+            st.dataframe(pd.DataFrame(rows).round(2), use_container_width=True, hide_index=True)
 
     if repaired:
         st.caption(f"已修正未還原的分割／減資：{'、'.join(repaired)}")

@@ -155,6 +155,14 @@ def index_bars(bars):
     return by_day
 
 
+def _performance(ledger, capital):
+    ledger['當日損益'] = ledger['總資產'].diff().fillna(ledger['總資產'].iloc[0] - capital)
+    ledger['累積報酬 (%)'] = (ledger['總資產'] / capital - 1) * 100
+    peak = ledger['總資產'].cummax().clip(lower=capital)
+    ledger['回撤 (%)'] = (ledger['總資產'] / peak - 1) * 100
+    return ledger
+
+
 def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_positions=10,
              execution='next_open', buy_cost=BUY_COST, sell_cost=SELL_COST,
              max_gap=None, stop_loss=None, market=None, by_day=None):
@@ -287,14 +295,46 @@ def simulate(events, bars, calendar, capital=1_000_000, allocation=0.10, max_pos
                          '待賣出': code in pending_sells})
     ledger = pd.DataFrame(daily)
     if len(ledger):
-        ledger = ledger.set_index('日期')
-        ledger['當日損益'] = ledger['總資產'].diff().fillna(ledger['總資產'].iloc[0] - capital)
-        ledger['累積報酬 (%)'] = (ledger['總資產'] / capital - 1) * 100
-        peak = ledger['總資產'].cummax().clip(lower=capital)
-        ledger['回撤 (%)'] = (ledger['總資產'] / peak - 1) * 100
+        ledger = _performance(ledger.set_index('日期'), capital)
     return {'daily': ledger, 'orders': pd.DataFrame(orders), 'trades': pd.DataFrame(trades),
             'holdings': pd.DataFrame(holdings), 'skipped': pd.DataFrame(skipped),
             'waiting': pd.DataFrame(waiting), 'books': books, 'capital': capital}
+
+
+def add_core(result, frame, amount, buy_cost=BUY_COST, sell_cost=SELL_COST):
+    """在策略組合外，另以 amount 於第一天開盤買進 0050 並一路持有 (不再平衡)。"""
+    daily = result['daily']
+    if amount <= 0 or daily.empty:
+        return result
+    prices = frame.reindex(daily.index)
+    price = float(prices['Open'].iloc[0])
+    shares = int(amount / (price * (1 + buy_cost)))
+    cost = shares * price * (1 + buy_cost)
+    dividend = prices['Dividends'].fillna(0.0) * shares
+    dividend.iloc[0] = 0.0  # 除息日當天才買進，領不到這次股利
+    cash, value = amount - cost + dividend.cumsum(), prices['Close'].ffill() * shares
+    ledger = daily[['總資產', '現金', '持股市值', '持股檔數', '股利']].copy()
+    ledger['總資產'] += cash + value
+    ledger['現金'] += cash
+    ledger['持股市值'] += value
+    ledger['持股檔數'] += 1
+    ledger['股利'] += dividend
+    capital = result['capital'] + amount
+    name, last = '元大台灣50', float(value.iloc[-1]) / shares if shares else price
+    profit = shares * last * (1 - sell_cost) + dividend.sum() - cost
+    order = {'日期': daily.index[0], '動作': '買進', '代碼': BENCHMARK, '名稱': name, '成交價': price,
+             '股數': shares, '金額': cost, '損益': np.nan, '訊號時間': pd.NaT}
+    holding = {'代碼': BENCHMARK, '名稱': name, '買進日': daily.index[0], '買進價': price, '現價': last,
+               '股數': shares, '市值': shares * last, '未實現損益': profit,
+               '報酬率 (%)': profit / cost * 100 if cost else 0.0, '待賣出': False}
+    paid = dividend.cumsum()
+    books = [[{'code': BENCHMARK, 'name': name, 'price': float(value[day]) / shares if shares else price,
+               'value': float(value[day]),
+               'ret': ((value[day] * (1 - sell_cost) + paid[day]) / cost - 1) * 100 if cost else 0.0}, *book]
+             for day, book in zip(daily.index, result['books'])]
+    join = lambda row, table: pd.concat([pd.DataFrame([row]), table], ignore_index=True) if len(table) else pd.DataFrame([row])
+    return {**result, 'daily': _performance(ledger, capital), 'capital': capital, 'books': books,
+            'orders': join(order, result['orders']), 'holdings': join(holding, result['holdings'])}
 
 
 def market_above_average(frame, window=MARKET_WINDOW):
