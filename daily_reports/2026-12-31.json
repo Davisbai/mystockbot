@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "report_date": "2026-12-31",
-  "generated_at": "2026-12-31T23:09:30+08:00",
+  "generated_at": "2027-01-01T23:40:52+08:00",
   "market_date": "2026-12-31",
   "price_basis": "收盤參考價；非券商成交",
   "watch": [
@@ -137,7 +137,7 @@
       "reason": "空手狀態且原系統出現賣出/避險訊號，不介入。 觸發條件：跌破月線2%。",
       "raw_action": "BUY",
       "score": 45.0,
-      "td_expected_pct": 0.96,
+      "td_expected_pct": 0.95,
       "q_preference": 50.0,
       "chip_status": "available",
       "state_support": 39.0,
@@ -321,10 +321,10 @@
     }
   ],
   "unavailable": [],
-  "content_hash": "108e844f990605c45ab66ed07a2c454fbc8fdb3110cbc8265039d9cc7606079b",
+  "content_hash": "8e34e3d64ad409362c9d2624c6878e3d3866abf9bb826ddeb0f149418ad9966f",
   "delivery": {
     "status": "sent",
-    "attempted_at": "2026-12-31T23:10:13+08:00",
-    "sent_at": "2026-12-31T23:10:13+08:00"
+    "attempted_at": "2027-01-01T23:41:33+08:00",
+    "sent_at": "2027-01-01T23:41:33+08:00"
   }
 }
